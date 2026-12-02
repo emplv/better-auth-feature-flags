@@ -2,6 +2,7 @@ export { featureFlagsClientPlugin } from "./plugin.js";
 export type { FeatureFlagsClientActions, FeatureFlagsClientPlugin } from "./plugin.js";
 export type {
   Feature,
+  FeatureMetadata,
   FeatureFlag,
   FeatureFlagWithDetails,
   CreateFeatureInput,

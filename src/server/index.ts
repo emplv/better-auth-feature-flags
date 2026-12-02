@@ -1,4 +1,5 @@
 export { featureFlagsPlugin } from "./plugin.js";
+export { parseFeatureMetadata } from "./metadata.js";
 export type {
   FeatureFlagsPluginOptions,
 } from "./plugin.js";
@@ -10,6 +11,7 @@ export type {
 } from "./hooks.js";
 export type {
   Feature,
+  FeatureMetadata,
   FeatureFlag,
   FeatureFlagWithDetails,
   CreateFeatureInput,
