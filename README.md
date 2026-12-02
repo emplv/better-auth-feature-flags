@@ -307,6 +307,7 @@ The plugin automatically creates two tables:
 - `displayName` (string) - Human-readable name
 - `description` (string, nullable)
 - `active` (boolean) - Global toggle
+- `metadata` (string, nullable) - A JSON object kept as text, see [Feature Metadata](#feature-metadata)
 - `createdAt` (date)
 - `updatedAt` (date)
 
@@ -321,6 +322,30 @@ The plugin automatically creates two tables:
 - `updatedAt` (date)
 
 **Note**: Better Auth handles database migrations automatically. The tables will be created when you run your Better Auth setup.
+
+### Feature Metadata
+
+`metadata` holds free-form data about a feature as a JSON object, for example `{ "module": "sales" }` to group
+features in an admin screen. The API takes and returns it as an object (`Record<string, unknown> | null`).
+
+It is stored as JSON text in a plain string column, not with better-auth's `"json"` field type, so it behaves the
+same on every database adapter: the Prisma adapter, for one, would otherwise write a JSON string into a `Json`
+column instead of an object. The plugin converts the value both ways. Stored text that is not a JSON object reads
+as `null`. Code that reads the `feature` table itself can use the same conversion:
+
+```typescript
+import { parseFeatureMetadata } from "@emplv/better-auth-feature-flags";
+
+const metadata = parseFeatureMetadata(row.metadata); // Record<string, unknown> | null
+```
+
+- On create, leaving `metadata` out stores `null`.
+- On update, `metadata` replaces the whole object, `null` clears it, and leaving it out keeps it as it is.
+- Anything other than an object or `null` is refused with `metadata must be a JSON object or null`.
+
+**Upgrading from 0.3.x:** add a nullable text column `metadata` to the `feature` table, with
+`npx @better-auth/cli migrate` (Kysely) or `npx @better-auth/cli generate` (Prisma, Drizzle), or by hand, e.g. for
+Prisma `metadata String?` on the `Feature` model. In Postgres, read a key with `metadata::jsonb ->> 'module'`.
 
 ## API Reference
 
@@ -344,6 +369,7 @@ POST /api/auth/features/create-feature
   displayName: string;       // Human-readable name
   description?: string;      // Optional description
   active?: boolean;         // Defaults to true
+  metadata?: Record<string, unknown> | null; // Optional JSON object
 }
 ```
 
@@ -361,6 +387,7 @@ const { data, error } = await authClient.features.createFeature({
   displayName: "Advanced Analytics",
   description: "Enable advanced analytics dashboard",
   active: true,
+  metadata: { module: "analytics" },
 });
 ```
 
@@ -377,6 +404,7 @@ PUT /api/auth/features/update-feature/:id
   displayName?: string;
   description?: string;
   active?: boolean;
+  metadata?: Record<string, unknown> | null; // Replaces the whole object; null clears it
 }
 ```
 
@@ -683,12 +711,15 @@ async function createAndEnableFeature() {
 ## TypeScript Types
 
 ```typescript
+type FeatureMetadata = Record<string, unknown>;
+
 interface Feature {
   id: string;
   name: string;
   displayName: string;
   description: string | null;
   active: boolean;
+  metadata: FeatureMetadata | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -712,12 +743,14 @@ interface CreateFeatureInput {
   displayName: string;
   description?: string;
   active?: boolean;
+  metadata?: FeatureMetadata | null;
 }
 
 interface UpdateFeatureInput {
   displayName?: string;
   description?: string;
   active?: boolean;
+  metadata?: FeatureMetadata | null;
 }
 
 type SetFeatureFlagInput =

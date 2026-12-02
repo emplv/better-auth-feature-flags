@@ -1,5 +1,6 @@
 import type {
   Feature,
+  FeatureMetadata,
   FeatureFlag,
   FeatureFlagWithDetails,
   CreateFeatureInput,
@@ -9,6 +10,7 @@ import type {
 
 export type {
   Feature,
+  FeatureMetadata,
   FeatureFlag,
   FeatureFlagWithDetails,
   CreateFeatureInput,

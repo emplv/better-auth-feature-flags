@@ -27,6 +27,12 @@ export const createFeatureFlagsSchema = (
           type: "boolean",
           required: true,
         },
+        // JSON text, converted by the plugin: see ../metadata.ts for why it is
+        // not better-auth's "json" type.
+        metadata: {
+          type: "string",
+          required: false,
+        },
         createdAt: {
           type: "date",
           defaultValue: Date.now(),

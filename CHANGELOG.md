@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] — 2026-12-02
+
+### Added
+
+- `metadata` on features: a free-form JSON object (`FeatureMetadata`, `Record<string, unknown>`), e.g.
+  `{ module: "sales" }` to group features. `createFeature` and `updateFeature` accept it, and every endpoint that
+  returns features returns it as an object (`null` when unset). On update it replaces the whole object, `null`
+  clears it and leaving it out keeps it. Anything else is refused with `metadata must be a JSON object or null`.
+- `parseFeatureMetadata(stored)` exported from the server entry, for code that reads the `feature` table directly.
+- Tests (`npm test`): unit tests for the metadata conversion and endpoint tests on better-auth's memory adapter.
+  The publish workflow runs them before publishing.
+
+### Changed
+
+- **Schema:** new nullable string column `feature.metadata`. Consumers add it with their usual better-auth
+  migration (`npx @better-auth/cli migrate` / `generate`) or by hand (Prisma: `metadata String?`). It holds JSON
+  text rather than using better-auth's `"json"` type, because the adapters do not store `"json"` alike: the Prisma
+  adapter writes a JSON string into a `Json` column. The plugin converts the value both ways.
+
+### Fixed
+
+- `createFeature`, `updateFeature`, `toggleFeature` and `setFeatureFlag` read their body from `ctx.body` instead
+  of `ctx.request.json()`. Under better-auth 1.7 the request body is already consumed before the endpoint runs,
+  so over HTTP these four failed with `Body is unusable: Body has already been read`, and called through
+  `auth.api.*` they had no body at all.
+
+### Known issues
+
+- Errors these endpoints return (`{ error }`) reach the client with HTTP status 200, not the status the code sets.
+  Unchanged in this release.
+
 ## [0.3.1] — 2026-11-25
 
 ### Security

@@ -6,6 +6,17 @@ import type {
 } from "../../shared/types.js";
 import { FeatureFlagsPluginOptions } from "../plugin.js";
 import { runBeforeHook, runAfterHook } from "../hook-helpers.js";
+import {
+  isFeatureMetadata,
+  serializeFeatureMetadata,
+  toFeature,
+} from "../metadata.js";
+
+const INVALID_METADATA = "metadata must be a JSON object or null";
+
+/** Leaving metadata out and sending `null` are both fine; anything else must be an object. */
+const isValidMetadataInput = (metadata: unknown): boolean =>
+  metadata === undefined || metadata === null || isFeatureMetadata(metadata);
 
 /**
  * Admin-only endpoints for managing features
@@ -22,7 +33,7 @@ export function createCreateFeatureEndpoint(
     },
     async (ctx) => {
       const { adapter, session } = ctx.context;
-      const body = (await ctx.request?.json()) as CreateFeatureInput;
+      const body = (ctx.body ?? {}) as CreateFeatureInput;
       const hookContext = { session };
 
       // Run before hook
@@ -78,6 +89,10 @@ export function createCreateFeatureEndpoint(
         );
       }
 
+      if (!isValidMetadataInput(inputData.metadata)) {
+        return ctx.json({ error: INVALID_METADATA }, { status: 400 });
+      }
+
       // Check if feature with same name already exists
       const existing = await adapter.findOne({
         model: "feature",
@@ -99,15 +114,18 @@ export function createCreateFeatureEndpoint(
       }
 
       // Create feature (enabled by default)
-      const feature = await adapter.create({
-        model: "feature",
-        data: {
-          name: inputData.name,
-          displayName: inputData.displayName,
-          description: inputData.description || null,
-          active: inputData.active ?? true,
-        },
-      });
+      const feature = toFeature(
+        await adapter.create<Record<string, unknown>>({
+          model: "feature",
+          data: {
+            name: inputData.name,
+            displayName: inputData.displayName,
+            description: inputData.description || null,
+            active: inputData.active ?? true,
+            metadata: serializeFeatureMetadata(inputData.metadata ?? null),
+          },
+        })
+      );
 
       const result = { data: feature, error: null };
 
@@ -184,13 +202,15 @@ export function createListFeaturesEndpoint(
         );
       }
 
-      const features = await adapter.findMany({
-        model: "feature",
-        sortBy: {
-          field: "createdAt",
-          direction: "desc",
-        },
-      });
+      const features = (
+        await adapter.findMany<Record<string, unknown>>({
+          model: "feature",
+          sortBy: {
+            field: "createdAt",
+            direction: "desc",
+          },
+        })
+      ).map(toFeature);
 
       const result = { data: features, error: null };
 
@@ -225,7 +245,7 @@ export function createUpdateFeatureEndpoint(
     async (ctx) => {
       const { adapter, session } = ctx.context;
       const featureId = ctx.params.id;
-      const body = (await ctx.request?.json()) as UpdateFeatureInput;
+      const body = (ctx.body ?? {}) as UpdateFeatureInput;
       const hookContext = { session };
 
       // Run before hook
@@ -290,8 +310,12 @@ export function createUpdateFeatureEndpoint(
         return ctx.json({ error: "Feature not found" }, { status: 404 });
       }
 
+      if (!isValidMetadataInput(inputData.metadata)) {
+        return ctx.json({ error: INVALID_METADATA }, { status: 400 });
+      }
+
       // Update feature
-      const feature = await adapter.update({
+      const updated = await adapter.update<Record<string, unknown>>({
         model: "feature",
         where: [
           {
@@ -308,8 +332,12 @@ export function createUpdateFeatureEndpoint(
             description: inputData.description,
           }),
           ...(inputData.active !== undefined && { active: inputData.active }),
+          ...(inputData.metadata !== undefined && {
+            metadata: serializeFeatureMetadata(inputData.metadata),
+          }),
         },
       });
+      const feature = updated && toFeature(updated);
 
       const result = { data: feature, error: null };
 
@@ -452,7 +480,7 @@ export function createToggleFeatureEndpoint(
     async (ctx) => {
       const { adapter, session } = ctx.context;
       const featureId = ctx.params.id;
-      const body = (await ctx.request?.json()) as { active: boolean };
+      const body = (ctx.body ?? {}) as { active: boolean };
       const hookContext = { session };
 
       // Run before hook
@@ -518,7 +546,7 @@ export function createToggleFeatureEndpoint(
       }
 
       // Toggle feature active state
-      const feature = await adapter.update({
+      const updated = await adapter.update<Record<string, unknown>>({
         model: "feature",
         where: [
           {
@@ -531,6 +559,7 @@ export function createToggleFeatureEndpoint(
           active,
         },
       });
+      const feature = updated && toFeature(updated);
 
       const result = { data: feature, error: null };
 
@@ -590,16 +619,18 @@ export function createGetAvailableFeaturesEndpoint(
       }
 
       // Get all features for the feature flags
-      const features: Feature[] = await adapter.findMany({
-        model: "feature",
-        where: [
-          {
-            field: "active",
-            operator: "eq",
-            value: true,
-          },
-        ],
-      });
+      const features: Feature[] = (
+        await adapter.findMany<Record<string, unknown>>({
+          model: "feature",
+          where: [
+            {
+              field: "active",
+              operator: "eq",
+              value: true,
+            },
+          ],
+        })
+      ).map(toFeature);
 
       const result = { data: features, error: null };
 

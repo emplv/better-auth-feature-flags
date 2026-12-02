@@ -7,6 +7,7 @@ import type {
 } from "../../shared/types.js";
 import { FeatureFlagsPluginOptions } from "../plugin.js";
 import { runBeforeHook, runAfterHook } from "../hook-helpers.js";
+import { toFeature } from "../metadata.js";
 
 /**
  * Endpoints for managing organization-specific feature flags
@@ -24,7 +25,7 @@ export function createSetFeatureFlagEndpoint(
     async (ctx) => {
       const { adapter, session } = ctx.context;
       const featureId = ctx.params.featureId;
-      const body = (await ctx.request?.json()) as SetFeatureFlagInput;
+      const body = (ctx.body ?? {}) as SetFeatureFlagInput;
       const hookContext = { session };
       let relationFieldName = "";
       let relationFieldValue = "";
@@ -173,14 +174,14 @@ export function createSetFeatureFlagEndpoint(
       });
 
       // Fetch feature details for response
-      const featureDetails = await adapter.findOne({
+      const featureDetails = await adapter.findOne<Record<string, unknown>>({
         model: "feature",
         where: [{ field: "id", operator: "eq", value: featureId }],
       });
 
       const resultData: FeatureFlagWithDetails = {
         ...(featureFlag as FeatureFlagWithDetails),
-        feature: featureDetails as Feature,
+        feature: (featureDetails && toFeature(featureDetails)) as Feature,
       };
 
       const result = { data: resultData, error: null };
@@ -386,21 +387,23 @@ export function createGetFeatureFlagsEndpoint(
       });
 
       // Get all features for the feature flags
-      const features: Feature[] = await adapter.findMany({
-        model: "feature",
-        where: [
-          {
-            field: "id",
-            operator: "in",
-            value: featureFlags.map((ff) => ff.featureId),
-          },
-          {
-            field: "active",
-            operator: "eq",
-            value: true,
-          },
-        ],
-      });
+      const features: Feature[] = (
+        await adapter.findMany<Record<string, unknown>>({
+          model: "feature",
+          where: [
+            {
+              field: "id",
+              operator: "in",
+              value: featureFlags.map((ff) => ff.featureId),
+            },
+            {
+              field: "active",
+              operator: "eq",
+              value: true,
+            },
+          ],
+        })
+      ).map(toFeature);
       const featureMap = new Map(features.map((f) => [f.id, f]));
 
       // Combine feature flags with their feature details
